@@ -19,6 +19,10 @@
 | `sw.js` | 服務工作者（Service Worker）：首次載入時把全部檔案存入快取，之後離線可用 |
 | `lib/opencc-full.js` | 轉換引擎 opencc-js 1.4.2（UMD 版，MIT 授權），**已內置，非 CDN** |
 | `icons/` | App 圖示（192、512、maskable 512） |
+| `README.md`、`README.zh-CN.md` | 給人看的說明：繁體中文版（預設）與簡體中文版，互相有連結。**修改其中一份時，必須同步修改另一份**。簡體版請用大陸慣用詞，不要直接用工具機械轉換 |
+| `lib/*LICENSE*`、`lib/opencc-data-Apache-2.0.txt` | 轉換引擎及其詞庫的授權文件，**請勿刪除** |
+
+README 與授權文件不在 `sw.js` 的 `ASSETS` 內，修改它們**不需要**提升 `CACHE_NAME` 版本號。
 
 ## 行為設定（維護者已決定，請勿更改）
 
@@ -34,7 +38,7 @@
 2. **新增、刪除或改名檔案時，同步更新 `sw.js` 內的 `ASSETS` 清單。** 清單中任何一個檔案不存在，服務工作者就會安裝失敗，離線功能整體失效。
 3. **一律使用相對路徑**（例如 `./lib/opencc-full.js`）。網址帶有 `/zh-convert/` 子路徑，以 `/` 開頭的絕對路徑會指向錯誤位置。
 4. **不要改用網上 CDN 載入函式庫**，否則首次載入後仍無法離線。
-5. 更新轉換引擎的方法：用 `npm pack opencc-js` 下載新版，把其中 `dist/umd/full.js` 複製為 `lib/opencc-full.js`，並同時更新 `lib/opencc-js-LICENSE.txt`，然後依守則 1 提升版本號並重新測試。
+5. 更新轉換引擎的方法：用 `npm pack opencc-js` 下載新版，把其中 `dist/umd/full.js` 複製為 `lib/opencc-full.js`，並同時更新 `lib/` 內的授權文件（新版套件中的 `LICENSE`、`THIRD_PARTY_LICENSES.md` 與 `LICENSES/Apache-2.0.txt`），然後依守則 1 提升版本號並重新測試。
 
 ## 本地測試
 
