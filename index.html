@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f6feb">
+<title>繁簡轉換</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1b1f24; --muted: #6b7280;
+    --primary: #1f6feb; --primary-text: #ffffff; --border: #d8dce3; --ok: #1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1216; --card: #1a1f26; --text: #e6e8eb; --muted: #9aa3ae;
+            --primary: #4c8dff; --primary-text: #08101f; --border: #2c333d; --ok: #3fb950; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Noto Sans CJK TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 14px 14px calc(24px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 20px; margin: 6px 0 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  label.field { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  textarea { width: 100%; min-height: 150px; resize: vertical; font-size: 18px; line-height: 1.5;
+    padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); }
+  textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 10px; }
+  button { font: inherit; font-size: 17px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); padding: 12px 14px; min-height: 48px; cursor: pointer; }
+  button.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); font-weight: 600; flex: 1 1 0; }
+  button.copy { width: 100%; background: var(--ok); color: #fff; border-color: var(--ok); font-weight: 600; }
+  button.copy.done { background: var(--card); color: var(--ok); }
+  button:active { transform: scale(0.98); }
+  button.small { font-size: 14px; min-height: 38px; padding: 6px 12px; }
+  select { font: inherit; font-size: 16px; padding: 8px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); min-height: 42px; }
+  .opt { display: flex; align-items: center; gap: 6px; font-size: 15px; }
+  .opt input { width: 20px; height: 20px; }
+  .status { font-size: 13px; color: var(--muted); min-height: 18px; margin-top: 8px; }
+  .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>繁簡轉換</h1>
+
+  <div class="card">
+    <label class="field" for="input">輸入文字（可貼上簡體或繁體）</label>
+    <textarea id="input" placeholder="在此貼上或輸入文字…" spellcheck="false" autocomplete="off"></textarea>
+    <div class="row">
+      <button class="small" id="btnPaste" type="button">貼上</button>
+      <button class="small" id="btnClear" type="button">清除</button>
+      <span class="spacer"></span>
+      <span class="status" id="count"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <button class="primary" id="toTrad" type="button">轉繁體 →</button>
+      <button class="primary" id="toSimp" type="button">轉簡體 →</button>
+    </div>
+    <div class="row">
+      <label class="opt"><input type="checkbox" id="autocopy"> 轉換後自動複製</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <label class="field" for="output">轉換結果</label>
+    <textarea id="output" readonly placeholder="結果會顯示在這裡"></textarea>
+    <div class="row">
+      <button class="copy" id="btnCopy" type="button">一鍵複製結果</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </div>
+</main>
+
+<script src="./lib/opencc-full.js"></script>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $("input"), output = $("output"), statusEl = $("status"), btnCopy = $("btnCopy");
+  var autocopy = $("autocopy");
+  var cache = {};
+  var HK = "hkp";  // 固定使用：香港繁體（含香港用詞）
+
+  function getConverter(from, to) {
+    var key = from + ">" + to;
+    if (!cache[key]) cache[key] = OpenCC.Converter({ from: from, to: to });
+    return cache[key];
+  }
+
+  function setStatus(msg) { statusEl.textContent = msg; }
+  function updateCount() { $("count").textContent = input.value.length ? input.value.length + " 字" : ""; }
+
+  function save() {
+    try { localStorage.setItem("zhconv", JSON.stringify({ a: autocopy.checked })); } catch (e) {}
+  }
+  function load() {
+    try {
+      var s = JSON.parse(localStorage.getItem("zhconv") || "null");
+      if (s) { autocopy.checked = !!s.a; }
+    } catch (e) {}
+  }
+
+  function convert(direction) {
+    var text = input.value;
+    if (!text.trim()) { setStatus("請先輸入文字。"); return; }
+    try {
+      var conv = direction === "trad" ? getConverter("cn", HK) : getConverter(HK, "cn");
+      output.value = conv(text);
+      resetCopyButton();
+      setStatus(direction === "trad" ? "已轉為繁體。" : "已轉為簡體。");
+      if (autocopy.checked) copyResult();
+    } catch (e) {
+      setStatus("轉換失敗：" + e.message);
+    }
+  }
+
+  function resetCopyButton() { btnCopy.textContent = "一鍵複製結果"; btnCopy.classList.remove("done"); }
+
+  function fallbackCopy(text) {
+    // 後備方案：適用於不支援 Clipboard API 的環境
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyResult() {
+    var text = output.value;
+    if (!text) { setStatus("尚無結果可複製。"); return; }
+    function done(ok) {
+      if (ok) {
+        btnCopy.textContent = "✓ 已複製";
+        btnCopy.classList.add("done");
+        setStatus("已複製到剪貼簿。");
+        setTimeout(resetCopyButton, 2000);
+      } else {
+        output.focus(); output.select();
+        setStatus("自動複製失敗，已選取結果，請長按後選「複製」。");
+      }
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); },
+        function () { done(fallbackCopy(text)); });
+    } else {
+      done(fallbackCopy(text));
+    }
+  }
+
+  function pasteFromClipboard() {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      navigator.clipboard.readText().then(function (t) {
+        input.value = t; updateCount(); setStatus("已貼上。");
+      }, function () { setStatus("無法讀取剪貼簿，請長按輸入框手動貼上。"); });
+    } else {
+      setStatus("此瀏覽器不支援一鍵貼上，請長按輸入框手動貼上。");
+    }
+  }
+
+  $("toTrad").addEventListener("click", function () { convert("trad"); });
+  $("toSimp").addEventListener("click", function () { convert("simp"); });
+  btnCopy.addEventListener("click", copyResult);
+  $("btnPaste").addEventListener("click", pasteFromClipboard);
+  $("btnClear").addEventListener("click", function () {
+    input.value = ""; output.value = ""; updateCount(); resetCopyButton(); setStatus(""); input.focus();
+  });
+  input.addEventListener("input", updateCount);
+  autocopy.addEventListener("change", save);
+
+  load(); updateCount();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("./sw.js").catch(function () {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
